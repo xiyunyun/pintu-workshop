@@ -75,10 +75,11 @@
 
           <div class="field">
             <span class="label">布局</span>
-            <div class="segmented" id="modeGroup">
+            <div class="segmented two-col" id="modeGroup">
               <button class="seg is-active" data-mode="h">横向并排</button>
               <button class="seg" data-mode="v">纵向堆叠</button>
               <button class="seg" data-mode="grid">宫格</button>
+              <button class="seg" data-mode="comic">漫画</button>
             </div>
           </div>
 
@@ -100,9 +101,12 @@
               </div>
             </div>
             <p class="hint" id="gridHint"></p>
+            <div class="btn-row" id="meshRow" hidden>
+              <button class="btn btn-quiet" id="resetMeshBtn" type="button">重置分格</button>
+            </div>
           </div>
 
-          <div class="field">
+          <div class="field" id="sizeField">
             <label class="label" for="sizeInput" id="sizeLabel">统一高度</label>
             <div class="number-input">
               <button class="step" type="button" data-step="-50" aria-label="减小">−</button>
@@ -110,6 +114,23 @@
               <span class="suffix">px</span>
               <button class="step" type="button" data-step="50" aria-label="增大">+</button>
             </div>
+          </div>
+
+          <div class="field" id="comicSizeField" hidden>
+            <span class="label">单元格尺寸</span>
+            <div class="number-input">
+              <button class="step" type="button" data-comic="cellW" data-delta="-50" aria-label="减小单元格宽度">−</button>
+              <input id="cellWInput" type="number" min="40" max="8192" step="10" value="1440" aria-label="单元格宽度" />
+              <span class="suffix">宽</span>
+              <button class="step" type="button" data-comic="cellW" data-delta="50" aria-label="增加单元格宽度">+</button>
+            </div>
+            <div class="number-input">
+              <button class="step" type="button" data-comic="cellH" data-delta="-50" aria-label="减小单元格高度">−</button>
+              <input id="cellHInput" type="number" min="40" max="8192" step="10" value="1080" aria-label="单元格高度" />
+              <span class="suffix">高</span>
+              <button class="step" type="button" data-comic="cellH" data-delta="50" aria-label="增加单元格高度">+</button>
+            </div>
+            <p class="hint">画布宽 = 列数 × 格宽，画布高 = 行数 × 格高</p>
           </div>
 
           <div class="field">
@@ -133,7 +154,7 @@
               <input type="color" id="bgColor" value="#ffffff" aria-label="背景色" />
               <input type="text" id="bgHex" class="hex" value="#FFFFFF" spellcheck="false" aria-label="背景色十六进制值" />
             </div>
-            <p class="hint">仅在间距大于 0 或导出 JPG 时可见</p>
+            <p class="hint" id="gapHint">仅在间距大于 0 或导出 JPG 时可见</p>
           </div>
         </section>
 
@@ -163,7 +184,7 @@
       <section class="stage">
         <div class="stage-head">
           <div class="stage-title">预览<span class="chip" id="previewChip">—</span></div>
-          <div class="filmstrip-tip">拖动下方缩略图可调整拼接顺序</div>
+          <div class="filmstrip-tip" id="stageTip">拖动下方缩略图可调整拼接顺序</div>
         </div>
 
         <div class="stage-canvas" id="dropZone">

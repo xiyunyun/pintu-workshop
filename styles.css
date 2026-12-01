@@ -434,9 +434,16 @@ output {
   background: var(--sunken);
   transition: background-color 0.25s ease, border-color 0.25s ease;
 }
+.segmented.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
 .seg {
   flex: 1;
+  min-width: 0;
   height: 31px;
+  white-space: nowrap;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -721,6 +728,8 @@ input[type="color"]:disabled {
   text-transform: uppercase;
 }
 
+
+
 .chip {
   padding: 1px 8px;
   border: 1px solid var(--line);
@@ -763,6 +772,7 @@ input[type="color"]:disabled {
   max-height: 100%;
   border-radius: 2px;
   box-shadow: var(--shadow-lg), 0 0 0 1px var(--line);
+  touch-action: none;
 }
 #previewCanvas[hidden] {
   display: none;
