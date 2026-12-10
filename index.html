@@ -30,7 +30,10 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <div class="size-readout" id="sizeReadout">未导入图片</div>
+        <div class="name-size-group">
+          <div class="size-readout" id="sizeReadout">未导入图片</div>
+          <input type="text" id="nameInput" class="name-input" placeholder="导出文件名" spellcheck="false" maxlength="120" aria-label="导出文件名" />
+        </div>
         <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换到深色模式" title="关灯（深色）">
           <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7Z"/>
@@ -68,6 +71,70 @@
             <button class="btn btn-quiet" id="sortTimeBtn" title="按文件修改时间排序">按时间</button>
             <button class="btn btn-quiet is-danger" id="clearBtn">清空</button>
           </div>
+        </section>
+
+        <section class="panel" id="cropPanel">
+          <div class="panel-title-row">
+            <h2 class="panel-title">裁剪</h2>
+            <button class="btn btn-quiet" id="resetCropBtn" type="button" disabled>重置裁剪</button>
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label class="label" for="cropHRange">左右统一</label>
+              <output id="cropHOut" for="cropHRange">0%</output>
+            </div>
+            <input type="range" id="cropHRange" min="0" max="45" step="1" value="0" />
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label class="label" for="cropVRange">上下统一</label>
+              <output id="cropVOut" for="cropVRange">0%</output>
+            </div>
+            <input type="range" id="cropVRange" min="0" max="45" step="1" value="0" />
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label class="label" for="cropStepInput">微调步长</label>
+              <output id="cropStepOut" for="cropStepInput">2%</output>
+            </div>
+            <div class="number-input">
+              <button class="step" type="button" data-crop-step="-1" aria-label="减小微调步长">−</button>
+              <input id="cropStepInput" type="number" min="1" max="20" step="1" value="2" aria-label="微调步长" />
+              <span class="suffix">%</span>
+              <button class="step" type="button" data-crop-step="1" aria-label="增大微调步长">+</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">单侧微调（作用于所有图片）</span>
+            <div class="crop-pad">
+              <button class="crop-btn crop-top" type="button" data-crop="top" title="从上方裁剪" aria-label="从上方裁剪">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5m0 0-5 5m5-5 5 5"/></svg>
+                <span>上</span>
+              </button>
+              <button class="crop-btn crop-left" type="button" data-crop="left" title="从左侧裁剪" aria-label="从左侧裁剪">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5m0 0 5-5m-5 5 5 5"/></svg>
+                <span>左</span>
+              </button>
+              <div class="crop-readout" aria-live="polite">
+                <span id="cropReadoutV">↑0% ↓0%</span>
+                <span id="cropReadoutH">←0% →0%</span>
+              </div>
+              <button class="crop-btn crop-right" type="button" data-crop="right" title="从右侧裁剪" aria-label="从右侧裁剪">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m0 0-5-5m5 5-5 5"/></svg>
+                <span>右</span>
+              </button>
+              <button class="crop-btn crop-bottom" type="button" data-crop="bottom" title="从下方裁剪" aria-label="从下方裁剪">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15m0 0-5-5m5 5 5-5"/></svg>
+                <span>下</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="hint">滑块按比例同步裁剪左右 / 上下，十字键单独微调某一边；设置自动保存，预览与导出均生效</p>
         </section>
 
         <section class="panel">
