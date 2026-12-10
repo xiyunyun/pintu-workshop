@@ -9,6 +9,16 @@ const el = {
   sortNameBtn: $('#sortNameBtn'),
   sortTimeBtn: $('#sortTimeBtn'),
   clearBtn: $('#clearBtn'),
+  cropBtns: Array.from(document.querySelectorAll('.crop-btn')),
+  cropHRange: $('#cropHRange'),
+  cropHOut: $('#cropHOut'),
+  cropVRange: $('#cropVRange'),
+  cropVOut: $('#cropVOut'),
+  cropStepInput: $('#cropStepInput'),
+  cropStepOut: $('#cropStepOut'),
+  cropReadoutV: $('#cropReadoutV'),
+  cropReadoutH: $('#cropReadoutH'),
+  resetCropBtn: $('#resetCropBtn'),
   modeGroup: $('#modeGroup'),
   gridField: $('#gridField'),
   rowsInput: $('#rowsInput'),
@@ -36,6 +46,7 @@ const el = {
   exportBtn: $('#exportBtn'),
   outputDims: $('#outputDims'),
   sizeReadout: $('#sizeReadout'),
+  nameInput: $('#nameInput'),
   previewCanvas: $('#previewCanvas'),
   previewChip: $('#previewChip'),
   dropZone: $('#dropZone'),
@@ -49,6 +60,11 @@ const el = {
 
 const state = {
   items: [],
+  /* 四边裁剪比例（百分比），作用于所有图片，导出同样生效 */
+  crop: { top: 0, right: 0, bottom: 0, left: 0 },
+  cropStep: 2,
+  /* 导出名输入框是否被用户手动改过，改过之后不再自动套用首图名称 */
+  nameTouched: false,
   mode: 'h',
   rows: 3,
   cols: 4,
@@ -85,6 +101,150 @@ const collator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: '
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- 比例裁剪 ---------- */
+
+/* 单边上限 45%，对边合计 90%，始终保留至少 10% 画面 */
+const CROP_MAX = 45;
+const CROP_DIR_NAME = { top: '上', right: '右', bottom: '下', left: '左' };
+const CROP_KEY = 'pintu-crop';
+
+/* 读取上次保存的裁剪设置，数据异常时静默回退默认值 */
+function loadCropSettings() {
+  try {
+    const raw = localStorage.getItem(CROP_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return;
+    const saved = data.crop && typeof data.crop === 'object' ? data.crop : {};
+    for (const key of ['top', 'right', 'bottom', 'left']) {
+      const v = Number(saved[key]);
+      if (Number.isFinite(v)) state.crop[key] = clamp(Math.round(v), 0, CROP_MAX);
+    }
+    const step = Number(data.cropStep);
+    if (Number.isFinite(step)) state.cropStep = clamp(Math.round(step), 1, 20);
+  } catch (err) {
+    /* 忽略损坏的本地数据 */
+  }
+}
+
+function saveCropSettings() {
+  try {
+    localStorage.setItem(CROP_KEY, JSON.stringify({ crop: state.crop, cropStep: state.cropStep }));
+  } catch (err) {
+    /* 隐私模式下存储不可用时不影响功能 */
+  }
+}
+
+function syncCropStepUI() {
+  el.cropStepInput.value = String(state.cropStep);
+  el.cropStepOut.textContent = `${state.cropStep}%`;
+}
+
+loadCropSettings();
+syncCropStepUI();
+
+/* 图片在源图上实际参与拼接的矩形（裁剪后区域） */
+function srcRect(item) {
+  const c = state.crop;
+  const cutL = Math.round((item.w * clamp(c.left, 0, CROP_MAX)) / 100);
+  const cutR = Math.round((item.w * clamp(c.right, 0, CROP_MAX)) / 100);
+  const cutT = Math.round((item.h * clamp(c.top, 0, CROP_MAX)) / 100);
+  const cutB = Math.round((item.h * clamp(c.bottom, 0, CROP_MAX)) / 100);
+  const sx = clamp(cutL, 0, item.w - 1);
+  const sy = clamp(cutT, 0, item.h - 1);
+  const sw = clamp(item.w - cutL - cutR, 1, item.w - sx);
+  const sh = clamp(item.h - cutT - cutB, 1, item.h - sy);
+  return { sx, sy, sw, sh };
+}
+
+function hasCrop() {
+  const c = state.crop;
+  return !!(c.top || c.right || c.bottom || c.left);
+}
+
+function updateCropUI() {
+  const c = state.crop;
+  const h = Math.round((c.left + c.right) / 2);
+  const v = Math.round((c.top + c.bottom) / 2);
+  el.cropHRange.value = String(h);
+  el.cropHOut.textContent = `${h}%`;
+  el.cropVRange.value = String(v);
+  el.cropVOut.textContent = `${v}%`;
+  el.cropReadoutV.textContent = `↑${Math.round(c.top)}% ↓${Math.round(c.bottom)}%`;
+  el.cropReadoutH.textContent = `←${Math.round(c.left)}% →${Math.round(c.right)}%`;
+  const hasItems = state.items.length > 0;
+  el.cropBtns.forEach((btn) => {
+    btn.disabled = !hasItems;
+  });
+  el.resetCropBtn.disabled = !hasCrop();
+}
+
+/* 滑块：水平 / 垂直整组对称裁剪 */
+function setCropAxis(axis, value) {
+  const next = clamp(Math.round(value), 0, CROP_MAX);
+  if (axis === 'h') {
+    state.crop.left = next;
+    state.crop.right = next;
+  } else {
+    state.crop.top = next;
+    state.crop.bottom = next;
+  }
+  updateCropUI();
+  saveCropSettings();
+  scheduleRender();
+}
+
+/* 十字键：单侧微调 */
+function applyCrop(dir) {
+  if (!state.items.length) return;
+  const next = Math.min(CROP_MAX, state.crop[dir] + state.cropStep);
+  if (next === state.crop[dir]) {
+    toast(`${CROP_DIR_NAME[dir]}边已到裁剪上限`);
+    return;
+  }
+  state.crop[dir] = next;
+  updateCropUI();
+  saveCropSettings();
+  scheduleRender();
+  toast(`${CROP_DIR_NAME[dir]}边裁剪至 ${next}%`);
+}
+
+function resetCrop() {
+  state.crop = { top: 0, right: 0, bottom: 0, left: 0 };
+  updateCropUI();
+  saveCropSettings();
+  scheduleRender();
+  toast('已重置裁剪');
+}
+
+/* ---------- 导出文件名 ---------- */
+
+const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+function cnCount(n) {
+  if (n < 10) return CN_DIGITS[n];
+  if (n < 20) return `十${n === 10 ? '' : CN_DIGITS[n % 10]}`;
+  return `${CN_DIGITS[Math.floor(n / 10)]}十${n % 10 ? CN_DIGITS[n % 10] : ''}`;
+}
+
+/* 清理文件名非法字符（含正/反斜杠） */
+function safeFileName(name) {
+  return String(name || '')
+    .replace(/[\\\/:*?"<>|]/g, '_')
+    .trim();
+}
+
+/* 去掉扩展名，作为导出名前缀 */
+function baseName(name) {
+  return safeFileName(String(name || '').replace(/\.[^./\\]+$/, ''));
+}
+
+/* 首次导入时填入第一张图片名称；用户手动改过则保留 */
+function applyDefaultName() {
+  if (state.nameTouched) return;
+  el.nameInput.value = state.items.length ? baseName(state.items[0].name) : '';
+}
 
 /* ---------- 明暗主题 ---------- */
 
@@ -218,6 +378,7 @@ async function addFiles(fileList) {
   if (loaded.length) {
     state.items = state.items.concat(loaded);
     if (wasEmpty) applyDefaultSize();
+    applyDefaultName();
   }
 
   document.body.classList.remove('is-busy');
@@ -230,7 +391,10 @@ async function addFiles(fileList) {
 
 function applyDefaultSize() {
   if (!state.items.length) return;
-  const cross = state.items.map((it) => (state.mode === 'v' ? it.w : it.h));
+  const cross = state.items.map((it) => {
+    const r = srcRect(it);
+    return state.mode === 'v' ? r.sw : r.sh;
+  });
   const value = clamp(Math.max(...cross), 40, 4096);
   state.size = value;
   el.sizeInput.value = String(value);
@@ -257,7 +421,8 @@ function buildStripLayout(scale) {
   let cursor = 0;
 
   for (const item of state.items) {
-    const ratio = state.mode === 'h' ? item.w / item.h : item.h / item.w;
+    const src = srcRect(item);
+    const ratio = state.mode === 'h' ? src.sw / src.sh : src.sh / src.sw;
     const start = Math.round(cursor);
     const len = Math.max(1, Math.round(target * ratio));
     cells.push(
@@ -278,14 +443,20 @@ function buildStripLayout(scale) {
 
 /* 宫格：单元格等比，取所有图片宽高比的中位数 */
 function cellRatio() {
-  const ratios = state.items.map((it) => it.w / it.h).sort((a, b) => a - b);
+  const ratios = state.items
+    .map((it) => {
+      const r = srcRect(it);
+      return r.sw / r.sh;
+    })
+    .sort((a, b) => a - b);
   return ratios[Math.floor((ratios.length - 1) / 2)] || 1;
 }
 
 function fitInside(item, boxX, boxY, boxW, boxH) {
-  const s = Math.min(boxW / item.w, boxH / item.h);
-  const w = Math.max(1, Math.round(item.w * s));
-  const h = Math.max(1, Math.round(item.h * s));
+  const src = srcRect(item);
+  const s = Math.min(boxW / src.sw, boxH / src.sh);
+  const w = Math.max(1, Math.round(src.sw * s));
+  const h = Math.max(1, Math.round(src.sh * s));
   return { x: boxX + Math.round((boxW - w) / 2), y: boxY + Math.round((boxH - h) / 2), w, h };
 }
 
@@ -353,9 +524,10 @@ function comicTransform(item) {
 }
 
 function clampComicPan(item, bbox, t) {
-  const cover = Math.max(bbox.w / item.w, bbox.h / item.h);
-  const w = item.w * cover * t.zoom;
-  const h = item.h * cover * t.zoom;
+  const src = srcRect(item);
+  const cover = Math.max(bbox.w / src.sw, bbox.h / src.sh);
+  const w = src.sw * cover * t.zoom;
+  const h = src.sh * cover * t.zoom;
   const maxX = w >= bbox.w ? (w - bbox.w) / (2 * bbox.w) : Math.max(0, (bbox.w - w) / (2 * bbox.w));
   const maxY = h >= bbox.h ? (h - bbox.h) / (2 * bbox.h) : Math.max(0, (bbox.h - h) / (2 * bbox.h));
   t.panX = clamp(t.panX, -maxX, maxX);
@@ -469,13 +641,14 @@ function paintComicCells(ctx, layout) {
     for (let i = 1; i < quad.length; i += 1) ctx.lineTo(quad[i].x, quad[i].y);
     ctx.closePath();
     ctx.clip();
-    const cover = Math.max(bbox.w / item.w, bbox.h / item.h);
+    const src = srcRect(item);
+    const cover = Math.max(bbox.w / src.sw, bbox.h / src.sh);
     const scale = cover * transform.zoom;
-    const dw = item.w * scale;
-    const dh = item.h * scale;
+    const dw = src.sw * scale;
+    const dh = src.sh * scale;
     const cx = bbox.x + bbox.w / 2 + transform.panX * bbox.w;
     const cy = bbox.y + bbox.h / 2 + transform.panY * bbox.h;
-    ctx.drawImage(item.bitmap, cx - dw / 2, cy - dh / 2, dw, dh);
+    ctx.drawImage(item.bitmap, src.sx, src.sy, src.sw, src.sh, cx - dw / 2, cy - dh / 2, dw, dh);
     ctx.restore();
   }
 }
@@ -524,7 +697,8 @@ function paintLayout(ctx, layout, useBg) {
 
   if (layout.kind !== 'comic') {
     for (const cell of layout.cells) {
-      ctx.drawImage(cell.item.bitmap, cell.x, cell.y, cell.w, cell.h);
+      const src = srcRect(cell.item);
+      ctx.drawImage(cell.item.bitmap, src.sx, src.sy, src.sw, src.sh, cell.x, cell.y, cell.w, cell.h);
     }
     return;
   }
@@ -951,7 +1125,8 @@ el.previewCanvas.addEventListener(
     const nextZoom = clamp(t.zoom * Math.exp(-e.deltaY * 0.0015), 0.2, 8);
     if (Math.abs(nextZoom - t.zoom) < 1e-4) return;
 
-    const cover = Math.max(bbox.w / item.w, bbox.h / item.h);
+    const src = srcRect(item);
+    const cover = Math.max(bbox.w / src.sw, bbox.h / src.sh);
     const s = cover * t.zoom;
     const bx = bbox.x + bbox.w / 2;
     const by = bbox.y + bbox.h / 2;
@@ -1134,6 +1309,7 @@ function updateMeta(layout, fit) {
 
 function renderFilmstrip() {
   if (state.mode === 'comic') ensureComicSlots();
+  updateCropUI();
   if (!state.items.length) {
     el.filmstrip.innerHTML = '<p class="strip-empty">暂无图片，导入后会在这里按顺序排列</p>';
     return;
@@ -1142,6 +1318,8 @@ function renderFilmstrip() {
   el.filmstrip.innerHTML = state.items
     .map((item, index) => {
       const safeName = esc(item.name);
+      const src = srcRect(item);
+      const dims = hasCrop() ? `${src.sw}×${src.sh}（已裁剪）` : `${item.w}×${item.h}`;
       const comic = state.mode === 'comic';
       const slot = comic ? comicSlotOf(item.id) : index;
       const badge = slot === -1 ? '—' : String(slot + 1);
@@ -1159,7 +1337,7 @@ function renderFilmstrip() {
               <path d="M5 5l14 14M19 5L5 19"/>
             </svg>
           </button>
-          <span class="thumb-name" title="${safeName} · ${item.w}×${item.h}">${safeName}</span>
+          <span class="thumb-name" title="${safeName} · ${dims}">${safeName}</span>
         </div>`;
     })
     .join('');
@@ -1179,6 +1357,8 @@ function clearAll() {
   if (!state.items.length) return;
   state.items.forEach((it) => URL.revokeObjectURL(it.url));
   state.items = [];
+  state.nameTouched = false;
+  el.nameInput.value = '';
   state.comic.transforms.clear();
   state.comic.slots = [];
   renderFilmstrip();
@@ -1191,7 +1371,8 @@ function exportFileName() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
-  return `拼接-${state.items.length}张-${stamp}.${state.format === 'jpeg' ? 'jpg' : 'png'}`;
+  const name = safeFileName(el.nameInput.value.trim()) || baseName(state.items[0]?.name || '') || '拼接';
+  return `${name}-${cnCount(state.items.length)}拼-${stamp}.${state.format === 'jpeg' ? 'jpg' : 'png'}`;
 }
 
 async function doExport() {
@@ -1289,6 +1470,29 @@ el.sortTimeBtn.addEventListener('click', () => {
 });
 
 el.clearBtn.addEventListener('click', clearAll);
+
+el.nameInput.addEventListener('input', () => {
+  state.nameTouched = true;
+});
+
+/* 裁剪：滑块统一控制左右 / 上下，十字键单侧微调 */
+el.cropHRange.addEventListener('input', () => setCropAxis('h', Number(el.cropHRange.value)));
+el.cropVRange.addEventListener('input', () => setCropAxis('v', Number(el.cropVRange.value)));
+el.cropBtns.forEach((btn) => {
+  btn.addEventListener('click', () => applyCrop(btn.dataset.crop));
+});
+el.resetCropBtn.addEventListener('click', resetCrop);
+
+el.cropStepInput.addEventListener('input', () => {
+  const value = parseInt(el.cropStepInput.value, 10);
+  if (!Number.isFinite(value)) return;
+  state.cropStep = clamp(value, 1, 20);
+  el.cropStepOut.textContent = `${state.cropStep}%`;
+  saveCropSettings();
+});
+el.cropStepInput.addEventListener('blur', () => {
+  el.cropStepInput.value = String(state.cropStep);
+});
 
 el.filmstrip.addEventListener('click', (e) => {
   const btn = e.target.closest('.thumb-remove');
@@ -1505,6 +1709,12 @@ el.cellHInput.addEventListener('blur', () => {
 
 document.querySelectorAll('.step').forEach((btn) => {
   btn.addEventListener('click', () => {
+    if (btn.dataset.cropStep) {
+      state.cropStep = clamp(state.cropStep + Number(btn.dataset.cropStep), 1, 20);
+      syncCropStepUI();
+      saveCropSettings();
+      return;
+    }
     if (btn.dataset.comic) {
       const key = btn.dataset.comic;
       const fallback = key === 'cellW' ? 1440 : 1080;

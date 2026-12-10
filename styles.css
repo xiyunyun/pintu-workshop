@@ -185,6 +185,37 @@ body {
   min-width: 0;
 }
 
+.name-size-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.name-input {
+  width: 168px;
+  height: 30px;
+  flex: 0 1 168px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  outline: none;
+  transition: border-color 0.18s ease, background-color 0.25s ease;
+}
+.name-input:hover {
+  border-color: var(--line-strong);
+}
+.name-input:focus {
+  border-color: var(--accent);
+}
+.name-input::placeholder {
+  color: var(--faint);
+}
+
 .size-readout {
   font-size: 12px;
   color: var(--muted);
@@ -546,6 +577,96 @@ output {
 }
 .hint.is-warn {
   color: var(--danger);
+}
+
+/* 面板标题行：右侧放紧凑操作按钮 */
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel-title-row .btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+/* 裁剪十字键：与 segmented / btn-quiet 共用同一套变量，自动跟随明暗主题 */
+.crop-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 42px);
+  gap: 6px;
+}
+.crop-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.1s ease;
+}
+.crop-btn svg {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+}
+.crop-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.crop-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.crop-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.crop-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.crop-top {
+  grid-area: 1 / 2;
+}
+.crop-left {
+  grid-area: 2 / 1;
+}
+.crop-right {
+  grid-area: 2 / 3;
+}
+.crop-bottom {
+  grid-area: 3 / 2;
+}
+.crop-readout {
+  grid-area: 2 / 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 10px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.crop-readout span {
+  white-space: nowrap;
 }
 
 input[type="range"] {
@@ -1057,6 +1178,10 @@ body.is-busy .dropbtn {
   }
   .size-readout {
     display: none;
+  }
+  .name-input {
+    width: 120px;
+    flex-basis: 120px;
   }
   .brand-text p {
     display: none;
